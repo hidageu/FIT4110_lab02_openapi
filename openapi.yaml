@@ -1,0 +1,573 @@
+openapi: 3.1.0
+
+info:
+  title: Core Business Access Contract API
+  version: 1.0.0
+  description: >
+    OpenAPI contract for FIT4110 Lab 02, Pair 03: Core Business → Access Gate.
+    Core Business provides central business policy decisions for Access Gate.
+  contact:
+    name: Core Business Team
+
+servers:
+  - url: http://localhost:4010
+    description: Prism mock server
+  - url: http://localhost:8080
+    description: Local implementation server
+
+tags:
+  - name: AccessDecision
+    description: Access check and business decision APIs
+  - name: Policy
+    description: Policy validation APIs
+  - name: GateCommand
+    description: Gate command APIs
+  - name: Session
+    description: Access session APIs
+
+paths:
+  /health:
+    get:
+      tags:
+        - AccessDecision
+      summary: Check API health
+      operationId: getHealth
+      responses:
+        '200':
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+              examples:
+                ok:
+                  value:
+                    status: UP
+                    service: core-business
+
+  /access-decisions:
+    post:
+      tags:
+        - AccessDecision
+      summary: Check whether a subject can access a gate
+      operationId: createAccessDecision
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccessDecisionRequest'
+            examples:
+              studentRequest:
+                value:
+                  requestId: REQ-001
+                  gateId: GATE-01
+                  direction: IN
+                  subject:
+                    subjectType: STUDENT
+                    subjectId: STU-001
+                    studentCode: SV001
+                    fullName: Nguyen Van A
+                  occurredAt: '2026-05-28T08:30:00Z'
+      responses:
+        '200':
+          description: Access decision returned successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccessDecisionResponse'
+              examples:
+                allowed:
+                  value:
+                    decisionId: DEC-001
+                    requestId: REQ-001
+                    allowed: true
+                    decision: ALLOW
+                    reason: Valid student access
+                    policyId: POL-001
+                    decidedAt: '2026-05-28T08:30:01Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /access-decisions/{decisionId}:
+    get:
+      tags:
+        - AccessDecision
+      summary: Get an access decision by id
+      operationId: getAccessDecisionById
+      parameters:
+        - $ref: '#/components/parameters/DecisionId'
+      responses:
+        '200':
+          description: Access decision detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccessDecisionResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /policies/validate:
+    post:
+      tags:
+        - Policy
+      summary: Validate an access policy for a gate and subject
+      operationId: validatePolicy
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PolicyValidationRequest'
+            examples:
+              validateStudentPolicy:
+                value:
+                  policyId: POL-001
+                  gateId: GATE-01
+                  subjectType: STUDENT
+                  direction: IN
+      responses:
+        '200':
+          description: Policy validation result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PolicyValidationResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /gate-commands:
+    post:
+      tags:
+        - GateCommand
+      summary: Create a command for Access Gate
+      operationId: createGateCommand
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GateCommandRequest'
+            examples:
+              openGate:
+                value:
+                  commandId: CMD-001
+                  gateId: GATE-01
+                  command: OPEN
+                  reason: Access approved by Core Business
+      responses:
+        '202':
+          description: Gate command accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GateCommandResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /access-sessions/{sessionId}:
+    get:
+      tags:
+        - Session
+      summary: Get access session detail
+      operationId: getAccessSessionById
+      parameters:
+        - $ref: '#/components/parameters/SessionId'
+      responses:
+        '200':
+          description: Access session detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccessSession'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+components:
+  parameters:
+    DecisionId:
+      name: decisionId
+      in: path
+      required: true
+      schema:
+        type: string
+      example: DEC-001
+    SessionId:
+      name: sessionId
+      in: path
+      required: true
+      schema:
+        type: string
+      example: SES-001
+
+  responses:
+    BadRequest:
+      description: Invalid request data
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+          examples:
+            badRequest:
+              value:
+                type: https://example.com/problems/bad-request
+                title: Bad Request
+                status: 400
+                detail: Missing required field gateId
+                instance: /access-decisions
+    Forbidden:
+      description: Access is denied by policy
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+    NotFound:
+      description: Resource not found
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+    InternalServerError:
+      description: Internal server error
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+
+  schemas:
+    HealthResponse:
+      type: object
+      required:
+        - status
+        - service
+      properties:
+        status:
+          type: string
+          example: UP
+        service:
+          type: string
+          example: core-business
+
+    AccessDecisionRequest:
+      type: object
+      required:
+        - requestId
+        - gateId
+        - direction
+        - subject
+        - occurredAt
+      properties:
+        requestId:
+          type: string
+          example: REQ-001
+        gateId:
+          type: string
+          example: GATE-01
+        direction:
+          $ref: '#/components/schemas/AccessDirection'
+        subject:
+          $ref: '#/components/schemas/AccessSubject'
+        occurredAt:
+          type: string
+          format: date-time
+          example: '2026-05-28T08:30:00Z'
+        note:
+          type:
+            - string
+            - 'null'
+          example: null
+
+    AccessSubject:
+      oneOf:
+        - $ref: '#/components/schemas/StudentSubject'
+        - $ref: '#/components/schemas/StaffSubject'
+        - $ref: '#/components/schemas/VisitorSubject'
+      discriminator:
+        propertyName: subjectType
+        mapping:
+          STUDENT: '#/components/schemas/StudentSubject'
+          STAFF: '#/components/schemas/StaffSubject'
+          VISITOR: '#/components/schemas/VisitorSubject'
+
+    StudentSubject:
+      type: object
+      required:
+        - subjectType
+        - subjectId
+        - studentCode
+        - fullName
+      properties:
+        subjectType:
+          type: string
+          const: STUDENT
+        subjectId:
+          type: string
+          example: STU-001
+        studentCode:
+          type: string
+          example: SV001
+        fullName:
+          type: string
+          example: Nguyen Van A
+
+    StaffSubject:
+      type: object
+      required:
+        - subjectType
+        - subjectId
+        - staffCode
+        - fullName
+      properties:
+        subjectType:
+          type: string
+          const: STAFF
+        subjectId:
+          type: string
+          example: STF-001
+        staffCode:
+          type: string
+          example: GV001
+        fullName:
+          type: string
+          example: Tran Van B
+
+    VisitorSubject:
+      type: object
+      required:
+        - subjectType
+        - subjectId
+        - visitorCode
+        - fullName
+      properties:
+        subjectType:
+          type: string
+          const: VISITOR
+        subjectId:
+          type: string
+          example: VIS-001
+        visitorCode:
+          type: string
+          example: VISITOR-001
+        fullName:
+          type: string
+          example: Le Van C
+        sponsorId:
+          type:
+            - string
+            - 'null'
+          example: STF-001
+
+    AccessDirection:
+      type: string
+      enum:
+        - IN
+        - OUT
+
+    AccessDecisionResponse:
+      type: object
+      required:
+        - decisionId
+        - requestId
+        - allowed
+        - decision
+        - decidedAt
+      properties:
+        decisionId:
+          type: string
+          example: DEC-001
+        requestId:
+          type: string
+          example: REQ-001
+        allowed:
+          type: boolean
+          example: true
+        decision:
+          type: string
+          enum:
+            - ALLOW
+            - DENY
+            - REVIEW_REQUIRED
+          example: ALLOW
+        reason:
+          type:
+            - string
+            - 'null'
+          example: Valid student access
+        policyId:
+          type:
+            - string
+            - 'null'
+          example: POL-001
+        decidedAt:
+          type: string
+          format: date-time
+          example: '2026-05-28T08:30:01Z'
+
+    PolicyValidationRequest:
+      type: object
+      required:
+        - policyId
+        - gateId
+        - subjectType
+        - direction
+      properties:
+        policyId:
+          type: string
+          example: POL-001
+        gateId:
+          type: string
+          example: GATE-01
+        subjectType:
+          type: string
+          enum:
+            - STUDENT
+            - STAFF
+            - VISITOR
+        direction:
+          $ref: '#/components/schemas/AccessDirection'
+
+    PolicyValidationResponse:
+      type: object
+      required:
+        - policyId
+        - valid
+      properties:
+        policyId:
+          type: string
+          example: POL-001
+        valid:
+          type: boolean
+          example: true
+        reason:
+          type:
+            - string
+            - 'null'
+          example: Policy is active
+
+    GateCommandRequest:
+      type: object
+      required:
+        - commandId
+        - gateId
+        - command
+      properties:
+        commandId:
+          type: string
+          example: CMD-001
+        gateId:
+          type: string
+          example: GATE-01
+        command:
+          type: string
+          enum:
+            - OPEN
+            - CLOSE
+            - LOCK
+            - UNLOCK
+          example: OPEN
+        reason:
+          type:
+            - string
+            - 'null'
+          example: Access approved by Core Business
+
+    GateCommandResponse:
+      type: object
+      required:
+        - commandId
+        - gateId
+        - status
+      properties:
+        commandId:
+          type: string
+          example: CMD-001
+        gateId:
+          type: string
+          example: GATE-01
+        status:
+          type: string
+          enum:
+            - ACCEPTED
+            - REJECTED
+            - EXECUTED
+          example: ACCEPTED
+        message:
+          type:
+            - string
+            - 'null'
+          example: Command accepted
+
+    AccessSession:
+      type: object
+      required:
+        - sessionId
+        - gateId
+        - subjectId
+        - startedAt
+      properties:
+        sessionId:
+          type: string
+          example: SES-001
+        gateId:
+          type: string
+          example: GATE-01
+        subjectId:
+          type: string
+          example: STU-001
+        startedAt:
+          type: string
+          format: date-time
+          example: '2026-05-28T08:30:00Z'
+        endedAt:
+          type:
+            - string
+            - 'null'
+          format: date-time
+          example: null
+        status:
+          type: string
+          enum:
+            - ACTIVE
+            - CLOSED
+          example: ACTIVE
+
+    ProblemDetails:
+      type: object
+      required:
+        - type
+        - title
+        - status
+        - detail
+      properties:
+        type:
+          type: string
+          format: uri
+          example: https://example.com/problems/bad-request
+        title:
+          type: string
+          example: Bad Request
+        status:
+          type: integer
+          example: 400
+        detail:
+          type: string
+          example: Invalid request data
+        instance:
+          type:
+            - string
+            - 'null'
+          example: /access-decisions
